@@ -12,6 +12,7 @@ $uninstallScript = Join-Path $scriptsDir "uninstall-skills.ps1"
 $validateEvalsScript = Join-Path $scriptsDir "validate-evals.ps1"
 $runEvalsScript = Join-Path $scriptsDir "run-behavior-evals.ps1"
 $compareEvalsScript = Join-Path $scriptsDir "compare-eval-runs.ps1"
+$triggerReportScript = Join-Path $scriptsDir "skill-trigger-report.ps1"
 $manifest = Get-Content -LiteralPath (Join-Path $collectionRoot "skillset.json") -Raw | ConvertFrom-Json
 $expectedSkillCount = @($manifest.skills).Count
 $powerShellExecutable = (Get-Process -Id $PID).Path
@@ -89,6 +90,64 @@ function New-EvalRunFixture([string]$Name, [hashtable]$Cases, [double]$Threshold
     }
     $run | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $runFolder "aggregate-result.json") -Encoding UTF8
     return $runFolder
+}
+
+# Writes an aggregate-result.json whose cases carry skill graders. $Cases maps a case name to
+# @{ Skill = "review-code"; Expect = "open" or "not-open"; Opened = @($true, $false, ...) }, one
+# entry per run of the arm with the collection; $null in Opened is a run that ended in an error.
+function New-TriggerRunFixture([string]$Name, [hashtable]$Cases, [string]$Ablation = "none") {
+    $runFolder = Join-Path $testRoot $Name
+    New-Item -ItemType Directory -Path $runFolder -Force | Out-Null
+    $caseRecords = @()
+    foreach ($caseName in @($Cases.Keys | Sort-Object)) {
+        $spec = $Cases[$caseName]
+        $notOpen = $spec.Expect -eq "not-open"
+        $graderName = if ($notOpen) { "not-opened-$($spec.Skill)" } else { "opened-$($spec.Skill)" }
+        $config = [ordered]@{ tool = "Skill"; input_match = "`"skill`":`"(?:[^`"]*:)?$($spec.Skill)`"" }
+        if ($notOpen) { $config.min = 0; $config.max = 0; $config.arm = "both" }
+        $runs = @(foreach ($opened in @($spec.Opened)) {
+                $graders = @()
+                if ($null -ne $opened) {
+                    $graders = @([ordered]@{ name = $graderName; passed = ($opened -ne $notOpen); weight = 1; explanation = "Skill called"; scored = $true })
+                }
+                [ordered]@{
+                    score = 1; passed = $true; turns = 2; costUsd = 0.05; judgeCostUsd = 0; durationSeconds = 20
+                    error = $(if ($null -eq $opened) { "timed out" } else { $null }); graders = $graders
+                }
+            })
+        $arms = [ordered]@{ with = $runs }
+        # Under with-without the arm without the collection cannot open its skills; it must not count.
+        if ($Ablation -eq "with-without") {
+            $arms.without = @([ordered]@{ score = 1; passed = $true; error = $null; graders = @([ordered]@{ name = $graderName; passed = $notOpen; weight = 1; scored = $true }) })
+        }
+        $caseRecords += [ordered]@{
+            name = $caseName; runsPerCase = @($spec.Opened).Count
+            graders = @([ordered]@{ name = $graderName; type = "tool_used"; weight = 1; config = $config })
+            arms = $arms
+            aggregates = [ordered]@{ score = 1; passRate = 1 }
+        }
+    }
+    $run = [ordered]@{
+        schemaVersion = 1; claudeVersion = "2.1.337"; startedAt = "2026-12-08T10:00:00.000Z"
+        durationSeconds = 60; costUsd = 0.5; partial = $false
+        suite = [ordered]@{ ablation = $Ablation; threshold = 0.6; plugins = @([ordered]@{ name = "ai-engineering-skills"; version = "1.6.0" }) }
+        cases = $caseRecords
+        aggregates = [ordered]@{ casesTotal = $caseRecords.Count }
+    }
+    $run | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $runFolder "aggregate-result.json") -Encoding UTF8
+    return $runFolder
+}
+
+function Invoke-ScriptProcess([string]$Script, [string[]]$Arguments) {
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $output = (& $powerShellExecutable -NoProfile -File $Script @Arguments 2>&1 | Out-String)
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    return [pscustomobject]@{ ExitCode = $exitCode; Output = $output }
 }
 
 function Invoke-CompareProcess([string[]]$Arguments) {
@@ -722,6 +781,13 @@ try {
         Assert-True ($defaults -match " --threshold 0\.6( |$)") "Two runs of three pass a case: $defaults"
         Assert-True ($defaults -notmatch "--judge-model") "The judge stays the CLI's own unless one is named"
         Assert-True ($defaults -notmatch "--case") "Every case runs unless some are named"
+        Assert-True ($defaults -notmatch "--eval-dir") "The cases that should open a skill run unless told otherwise: $defaults"
+        Assert-True ($defaults -notmatch "--ablation") "The CLI keeps its own ablation for those cases: $defaults"
+
+        $notOpen = & $given (& $runEvalsScript -Expect not-open -Runs 1 3>$null)
+        Assert-True ($notOpen -match " --eval-dir evals-not-open( |$)") "The should-not-open cases have their own folder: $notOpen"
+        Assert-True ($notOpen -match " --ablation none( |$)") "A run without the collection cannot open a skill, so it is skipped: $notOpen"
+        Assert-True ($notOpen -match " --runs 1( |$)") "The number of runs is passed on: $notOpen"
 
         $chosen = & $given (& $runEvalsScript -Runs 5 -JudgeModel sonnet -Case "read-only-*" 3>$null)
         Assert-True ($chosen -match " --runs 5( |$)") "The number of runs is passed on: $chosen"
@@ -817,6 +883,99 @@ try {
         $foreign = Invoke-CompareProcess @("-Baseline", $baseline, "-Candidate", $foreignFolder)
         Assert-Equal 2 $foreign.ExitCode "An unknown schema version exits 2: $($foreign.Output)"
         Assert-True ($foreign.Output -match "schemaVersion") "The message names the schema version: $($foreign.Output)"
+    }
+
+    Invoke-TestCase "Eval validator checks the should-not-open cases" {
+        $copyRoot = Join-Path $testRoot "not-open-copy"
+        New-Item -ItemType Directory -Path $copyRoot -Force | Out-Null
+        $evalsCopy = Join-Path $copyRoot "evals"
+        $notOpenCopy = Join-Path $copyRoot "evals-not-open"
+        Copy-Item -LiteralPath (Join-Path $collectionRoot "evals") -Destination $evalsCopy -Recurse
+        Copy-Item -LiteralPath (Join-Path $collectionRoot "evals-not-open") -Destination $notOpenCopy -Recurse
+        $validateCopy = {
+            $result = Invoke-ScriptProcess $validateEvalsScript @("-EvalsRoot", $evalsCopy, "-NotOpenRoot", $notOpenCopy)
+            return $result
+        }
+        $unchanged = & $validateCopy
+        Assert-Equal 0 $unchanged.ExitCode "An unchanged copy validates: $($unchanged.Output)"
+        Assert-True ($unchanged.Output -match "should-not-open") "The should-not-open cases are counted: $($unchanged.Output)"
+
+        $cases = @(Get-ChildItem -LiteralPath $notOpenCopy -Directory | Where-Object { $_.Name -ne "results" })
+        $firstGrader = @(Get-ChildItem -LiteralPath (Join-Path $cases[0].FullName "graders") -Filter "*.md")[0].FullName
+        $original = [System.IO.File]::ReadAllText($firstGrader)
+        $write = { param($Text) [System.IO.File]::WriteAllText($firstGrader, $Text, [System.Text.UTF8Encoding]::new($false)) }
+
+        & $write ($original -replace "(?m)^max: 0\r?\n", "")
+        $noMax = & $validateCopy
+        Assert-Equal 1 $noMax.ExitCode "A should-not-open check must allow no call: $($noMax.Output)"
+        Assert-True ($noMax.Output -match "max: 0") "The message names the missing limit: $($noMax.Output)"
+
+        & $write ($original -replace "\)\?[a-z0-9-]+`"'", ")?no-such-skill`"'")
+        $unknown = & $validateCopy
+        Assert-Equal 1 $unknown.ExitCode "A check must name a skill of the collection: $($unknown.Output)"
+        Assert-True ($unknown.Output -match "no-such-skill") "The message names the unknown skill: $($unknown.Output)"
+
+        & $write ($original -replace "input_match: .*", "input_match: review")
+        $loose = & $validateCopy
+        Assert-Equal 1 $loose.ExitCode "A loose pattern that could match any skill is rejected: $($loose.Output)"
+
+        & $write $original
+        $skill = ([regex]::Match($original, '\)\?([a-z0-9-]+)"''')).Groups[1].Value
+        $sameSkill = @($cases | Where-Object {
+                @(Get-ChildItem -LiteralPath (Join-Path $_.FullName "graders") -Filter "*.md" | Where-Object {
+                        (Get-Content -LiteralPath $_.FullName -Raw) -match "\)\?$([regex]::Escape($skill))`"'"
+                    }).Count -gt 0
+            })
+        Remove-Item -LiteralPath $sameSkill[0].FullName -Recurse -Force
+        $short = & $validateCopy
+        Assert-Equal 1 $short.ExitCode "Every skill needs three should-not-open cases: $($short.Output)"
+        Assert-True ($short.Output -match [regex]::Escape($skill)) "The message names the skill: $($short.Output)"
+    }
+
+    Invoke-TestCase "Skill trigger report gives the hit rate and false-positive rate per skill" {
+        $open = New-TriggerRunFixture "trigger-open" @{
+            "review-handler" = @{ Skill = "review-code"; Expect = "open"; Opened = @($true, $true, $false) }
+        } -Ablation "with-without"
+        $notOpen = New-TriggerRunFixture "trigger-not-open" @{
+            "not-open-review-code-casual" = @{ Skill = "review-code"; Expect = "not-open"; Opened = @($false) }
+            "not-open-review-code-similar-task" = @{ Skill = "review-code"; Expect = "not-open"; Opened = @($true) }
+            "not-open-review-code-vietnamese" = @{ Skill = "review-code"; Expect = "not-open"; Opened = @($false) }
+            "not-open-test-change-casual" = @{ Skill = "test-change"; Expect = "not-open"; Opened = @($false, $null) }
+        }
+        $result = Invoke-ScriptProcess $triggerReportScript @($open, $notOpen)
+        Assert-Equal 0 $result.ExitCode "The report reads both runs: $($result.Output)"
+        $review = @($result.Output -split "`r?`n" | Where-Object { $_ -match "^review-code\s" })[0]
+        Assert-True ($review -match "67% \(2/3\)\s+33% \(1/3\)\s+0$") "Hit rate, false-positive rate and errors for review-code: $review"
+        $test = @($result.Output -split "`r?`n" | Where-Object { $_ -match "^test-change\s" })[0]
+        Assert-True ($test -match "^test-change\s+-\s+0% \(0/1\)\s+1$") "A run that ended in an error counts as neither: $test"
+        Assert-True ($result.Output -match "review-code opened on not-open-review-code-similar-task \(1/1\)") "The cases where a skill fired are listed: $($result.Output)"
+    }
+
+    Invoke-TestCase "Skill trigger report writes JSON and Markdown and refuses a foreign result" {
+        $notOpen = New-TriggerRunFixture "trigger-format" @{
+            "not-open-debug-issue-casual" = @{ Skill = "debug-issue"; Expect = "not-open"; Opened = @($true, $false) }
+        }
+        $json = Invoke-ScriptProcess $triggerReportScript @($notOpen, "-Format", "Json")
+        Assert-Equal 0 $json.ExitCode "JSON output exits 0: $($json.Output)"
+        $report = $json.Output | ConvertFrom-Json
+        $row = @($report.skills | Where-Object { $_.skill -eq "debug-issue" })[0]
+        Assert-Equal 2 $row.falsePositive.runs "The JSON counts the runs"
+        Assert-Equal 1 $row.falsePositive.opened "The JSON counts the runs that opened the skill"
+        Assert-Equal 0.5 $row.falsePositive.rate "The JSON gives the false-positive rate"
+        Assert-Equal $null $row.hit.rate "No hit rate without a case that should open the skill"
+        Assert-Equal "not-open-debug-issue-casual" @($row.firedOn)[0].case "The JSON lists where it fired"
+
+        $markdown = Invoke-ScriptProcess $triggerReportScript @($notOpen, "-Format", "Markdown")
+        Assert-True ($markdown.Output -match "(?m)^\| Skill \| Hit rate \| False positives \| Errored runs \|") "Markdown has a table header: $($markdown.Output)"
+        Assert-True ($markdown.Output -match "(?m)^\| ``debug-issue`` \| - \| 50% \(1/2\) \| 0 \|") "Markdown has the skill row: $($markdown.Output)"
+
+        $missing = Invoke-ScriptProcess $triggerReportScript @((Join-Path $testRoot "no-such-run"))
+        Assert-Equal 2 $missing.ExitCode "A missing run exits 2: $($missing.Output)"
+        $foreignFolder = Join-Path $testRoot "trigger-foreign"
+        New-Item -ItemType Directory -Path $foreignFolder -Force | Out-Null
+        '{"schemaVersion": 2, "cases": []}' | Set-Content -LiteralPath (Join-Path $foreignFolder "aggregate-result.json")
+        $foreign = Invoke-ScriptProcess $triggerReportScript @($foreignFolder)
+        Assert-Equal 2 $foreign.ExitCode "An unknown schema version exits 2: $($foreign.Output)"
     }
 
     Write-Host "`nAll $passCount/$testCount tests passed successfully!" -ForegroundColor Green
