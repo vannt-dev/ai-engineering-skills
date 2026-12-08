@@ -9,7 +9,10 @@ param(
     # The model that grades the answers; the CLI's own choice when not given.
     [string]$JudgeModel,
     # Only the cases whose name matches this glob, for example "review-*".
-    [string]$Case
+    [string]$Case,
+    # open: the cases in evals/, which check what a skill adds. not-open: the cases in
+    # evals-not-open/, which pass when a skill that looks related is not opened.
+    [ValidateSet("open", "not-open")][string]$Expect = "open"
 )
 
 Set-StrictMode -Version Latest
@@ -24,6 +27,9 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 $evalArguments = @($collectionRoot, "--no-publish", "--runs", $Runs, "--threshold", $Threshold, "--max-cost-usd", $MaxCostUsd)
 if ($JudgeModel) { $evalArguments += @("--judge-model", $JudgeModel) }
 if ($Case) { $evalArguments += @("--case", $Case) }
+# A run without the collection cannot open one of its skills, so a should-not-open case would pass
+# there by construction: those cases run with the collection only, at half the cost.
+if ($Expect -eq "not-open") { $evalArguments += @("--eval-dir", "evals-not-open", "--ablation", "none") }
 
 Write-Warning "This command invokes a model and may incur up to USD $MaxCostUsd in usage."
 # On Windows PowerShell 5.1, with output redirected, "Stop" turns the CLI's notices on stderr

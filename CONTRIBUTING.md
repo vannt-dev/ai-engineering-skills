@@ -29,6 +29,8 @@ checks enforce this. Static site changes do not change the installed skill colle
 
 Behavior changes should add or update a self-contained case under `evals/<case>/prompt.md` with at least one rubric in `evals/<case>/graders/*.md`. Model-backed eval execution is manual because it requires authentication and incurs usage cost. To show what a change did to the results, run the affected cases before and after it and paste the output of `.\scripts\compare-eval-runs.ps1 -Baseline <before> -Candidate <after> -Format Markdown` into the pull request.
 
+A change to a skill's `description` changes when agents open it. Add or update its should-not-open cases under `evals-not-open/<case>/` (at least three per skill), run them with `.\scripts\run-behavior-evals.ps1 -Expect not-open -Runs 1`, and paste the output of `.\scripts\skill-trigger-report.ps1 <run> -Format Markdown` into the pull request.
+
 ## Versioning
 
 Bump `version` in `skillset.json` (kept in sync with both plugin manifests) following semver:

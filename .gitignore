@@ -3,6 +3,7 @@ __pycache__/
 
 # Reports of `claude plugin eval` runs
 evals/results/
+evals-not-open/results/
 
 # repokeeper:start gitignore
 ## repokeeper

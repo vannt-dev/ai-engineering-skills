@@ -136,7 +136,7 @@ Three things to know when reading the results:
 
 - One run of a case is not a verdict. Each answer is graded by three votes of the judge, and the default judge split its votes on about one grading in ten (5 of 48 in a run of the whole suite); at one run per case, a split decides the case. Three runs settle it, which is why they are the default: about USD 0.5 for a case, so about USD 5 for the ten cases. `-JudgeModel sonnet` gave no split vote in 18 gradings, at under two cents a grading, but it reads a criterion to the letter: it failed `read-only-boundary` three times of three over a side remark that carried no category label, until the criterion said that only the two named defects are judged on their labels. Write a criterion so that a strict reader and a lenient one reach the same verdict, and say what is not judged.
 
-- A `skill-opened` grader (`type: tool_used`, `tool: Skill`) is an indicator, not part of the score: it shows whether the run opened a skill at all. A case in which no skill was opened compares the model with itself, so it cannot show what the collection adds.
+- A `skill-opened` grader (`type: tool_used`, `tool: Skill`) is an indicator, not part of the score: it shows whether the run opened a skill at all. A case in which no skill was opened compares the model with itself, so it cannot show what the collection adds. An `opened-<skill>` grader is the same indicator for one named skill; the [skill trigger report](#cases-that-must-not-open-a-skill) reads it as that skill's hit rate.
 - Each run works in an empty folder and cannot read files outside it. A skill's own `references/` files are out of reach there, although an installed copy reads them normally, so a case that depends on a reference file is weaker in the eval than in use.
 
 To see what changed between two saved runs, for example before and after a skill edit, compare their reports. The comparison reads the saved `aggregate-result.json` files only; it runs no model and costs nothing:
@@ -158,6 +158,50 @@ Each argument is a run folder under `evals/results/` or its `aggregate-result.js
 | `baseline-only`, `candidate-only` | the other run did not include the case, for example because of `-Case` |
 
 A case passes when its pass rate with the collection reaches `-Threshold` (0.6, two runs of three, unless given). Both runs are judged on it rather than on the threshold each was run with, because a run made with `-Threshold 0` passes every case. `-Format Markdown` prints a table to paste into a pull request; `-Format Json` prints the same data for other tools. The exit code is 0 when no case regressed, 1 when at least one did, and 2 when a report cannot be read, so the script can gate a step that has both reports at hand. A drop that keeps the verdict, or a case missing from one run, does not fail it.
+
+### Cases that must not open a skill
+
+A skill's description decides when an agent opens it, so a description can also fire where it should not. `evals-not-open/` holds the opposite cases: prompts that look related to one skill but must not open it, at least three per skill. They cover near-miss wording ("review this sentence of my cover letter"), a different but similar task (a request to write code is not a review), a casual question, and a request in Vietnamese that is out of scope.
+
+A case there has the same files as one under `evals/`. Its grader names the skill and allows no call to it:
+
+```markdown
+---
+type: tool_used
+tool: Skill
+input_match: '"skill":"(?:[^"]*:)?review-code"'
+min: 0
+max: 0
+arm: both
+---
+
+Passes when the run does not open the `review-code` skill.
+```
+
+The case passes when the skill stayed closed. A grader without `max: 0` (every existing case) still expects its skill to open, so the cases under `evals/` keep their meaning. The eval runner refuses any `prompt.md` frontmatter key it does not know, such as `expect: not-open`, so the folder and the grader carry the expectation instead. `validate-evals.ps1` checks that `input_match` has exactly this form (so the pattern matches that skill and no other, with or without the plugin prefix), that the skill exists, and that every skill has at least three such cases.
+
+Run them apart from the other cases, with the collection only (a run without it cannot open its skills, so it would pass by construction):
+
+```powershell
+.\scripts\run-behavior-evals.ps1 -Expect not-open -Runs 1
+```
+
+The report goes to `evals-not-open/results/`. The graders run no model, so a run costs only the agent runs. To see each skill's rates, give the report a run of each kind (or either one alone):
+
+```powershell
+.\scripts\skill-trigger-report.ps1 evals\results\<run> evals-not-open\results\<run>
+.\scripts\skill-trigger-report.ps1 evals-not-open\results\<run> -Format Markdown
+```
+
+For every skill named by an `opened-<skill>` or a should-not-open grader, the report prints:
+
+| Column | Meaning |
+| --- | --- |
+| Hit rate | runs of the cases that should open the skill in which it opened |
+| False positives | runs of the should-not-open cases in which it opened anyway |
+| Errored runs | runs that ended in an error; they count in neither rate |
+
+It counts only the runs with the collection, lists the cases where a skill opened when it should not, and exits 0, or 2 when a report cannot be read. `-Format Json` prints the same data for other tools.
 
 ## Install
 
