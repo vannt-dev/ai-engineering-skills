@@ -7,6 +7,13 @@ Versioning follows semver against `skillset.json`'s `version` field:
 - **minor** — new skill added, or new optional metadata/target support.
 - **major** — breaking change to `skillset.json` schema, canonical frontmatter, or install layout.
 
+## [1.7.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.6.0...v1.7.0) (2026-12-08)
+
+
+### Features
+
+* **evals:** add should-not-open cases and a per-skill trigger report ([#50](https://github.com/vannt-dev/ai-engineering-skills/issues/50)) ([8eca66c](https://github.com/vannt-dev/ai-engineering-skills/commit/8eca66c4a5343bb88e2a972784fc786d5fcc52f4))
+
 ## [1.6.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.5.0...v1.6.0) (2026-11-15)
 
 
