@@ -9,6 +9,7 @@
       "extra-files": [
         { "type": "json", "path": "skillset.json", "jsonpath": "$.version" },
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "plugin/.claude-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" },
         "README.md"
       ]

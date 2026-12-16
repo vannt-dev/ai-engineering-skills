@@ -355,6 +355,16 @@ The rules are generated: after changing a skill, run `.\scripts\build-cursor-rul
 the result. `.\scripts\build-cursor-rules.ps1 -Check` changes nothing and fails when a rule is
 stale, missing, or left over from a removed skill; CI runs it on every pull request.
 
+## Claude plugin directory copy
+
+`plugin/` is the folder submitted to the Claude plugin directory. The directory takes only Markdown,
+text, JSON, YAML and images there, and refuses text with install steps, commands or web addresses,
+so `plugin/` holds a copy of each skill (without the Codex `agents/` files), a copy of
+`.claude-plugin/plugin.json`, a short README and an icon. It is generated: after changing a skill
+or the manifest, run `.\scripts\build-directory-plugin.ps1` and commit the result; `-Check` fails
+in CI when the copy is stale, and `scripts/test-tooling.ps1` refuses text the directory would
+refuse. `plugin/README.md` and `plugin/icon.png` are kept by hand.
+
 ## Uninstall
 
 Preview or remove a receipt-managed installation:

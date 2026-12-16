@@ -14,6 +14,7 @@ $runEvalsScript = Join-Path $scriptsDir "run-behavior-evals.ps1"
 $compareEvalsScript = Join-Path $scriptsDir "compare-eval-runs.ps1"
 $triggerReportScript = Join-Path $scriptsDir "skill-trigger-report.ps1"
 $cursorRulesScript = Join-Path $scriptsDir "build-cursor-rules.ps1"
+$directoryPluginScript = Join-Path $scriptsDir "build-directory-plugin.ps1"
 $manifest = Get-Content -LiteralPath (Join-Path $collectionRoot "skillset.json") -Raw | ConvertFrom-Json
 $expectedSkillCount = @($manifest.skills).Count
 $powerShellExecutable = (Get-Process -Id $PID).Path
@@ -1078,6 +1079,61 @@ try {
     Invoke-TestCase "Committed Cursor rules match the skills" {
         $committed = Invoke-ScriptProcess $cursorRulesScript @("-Check")
         Assert-Equal 0 $committed.ExitCode "Run scripts/build-cursor-rules.ps1 and commit .cursor/rules: $($committed.Output)"
+    }
+
+    # plugin/ is the folder submitted to the Claude plugin directory. From an organization that is not
+    # Verified the directory takes only Markdown, text, JSON, YAML and images there, and refuses text
+    # with install steps, commands, package manager names, variables or web addresses.
+    $pluginDir = Join-Path $collectionRoot "plugin"
+
+    Invoke-TestCase "Committed directory plugin matches the skills and the manifest" {
+        $committed = Invoke-ScriptProcess $directoryPluginScript @("-Check")
+        Assert-Equal 0 $committed.ExitCode "Run scripts/build-directory-plugin.ps1 and commit plugin/: $($committed.Output)"
+        $skillset = Get-Content -Raw -LiteralPath (Join-Path $collectionRoot "skillset.json") | ConvertFrom-Json
+        foreach ($skill in $skillset.skills) {
+            Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "skills\$($skill.name)\SKILL.md")) "plugin/ has $($skill.name)"
+        }
+        $agentDirs = @(Get-ChildItem -LiteralPath (Join-Path $pluginDir "skills") -Recurse -Directory | Where-Object { $_.Name -eq "agents" })
+        Assert-Equal 0 $agentDirs.Count "plugin/ leaves out the Codex agents/ files"
+        Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "icon.png")) "plugin/ has icon.png"
+        Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "README.md")) "plugin/ has README.md"
+    }
+
+    Invoke-TestCase "Directory plugin -Check fails on a stale copy" {
+        $fixture = Join-Path $testRoot "directory-plugin"
+        New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+        foreach ($relativePath in @("skills", "scripts", "skillset.json", ".claude-plugin", "plugin")) {
+            Copy-Item -LiteralPath (Join-Path $collectionRoot $relativePath) -Destination $fixture -Recurse -Force
+        }
+        $generator = Join-Path $fixture "scripts\build-directory-plugin.ps1"
+        Add-Content -LiteralPath (Join-Path $fixture "skills\review-code\SKILL.md") -Value "One more line."
+        $stale = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $stale.ExitCode "-Check fails when a skill changed: $($stale.Output)"
+        Assert-True ($stale.Output -match "review-code") "-Check names the stale skill: $($stale.Output)"
+        Invoke-ScriptProcess $generator @() | Out-Null
+        $fresh = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 0 $fresh.ExitCode "-Check passes after a rebuild: $($fresh.Output)"
+    }
+
+    Invoke-TestCase "Directory plugin holds only accepted file types and no refused text" {
+        $allowed = @(".md", ".txt", ".json", ".yaml", ".yml", ".png", ".jpg", ".jpeg", ".gif", ".webp")
+        $refused = '(?i)\binstall|\b(npm|npx|pnpm|yarn|brew|pip|winget|choco|scoop|curl|wget)\b|https?://|www\.|\b[\w-]+\.(com|dev|io|org|ai|net|app)\b|\S+@\S+\.\w+|\$\{|\$[A-Za-z_]{2,}|\.mcp\.json|settings(\.local)?\.json|CLAUDE\.md|AGENTS\.md|\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit)\b|&#\d+;'
+        foreach ($file in Get-ChildItem -LiteralPath $pluginDir -Recurse -File -Force) {
+            $relative = $file.FullName.Substring($pluginDir.Length + 1)
+            $ext = $file.Extension.ToLowerInvariant()
+            Assert-True ($allowed -contains $ext) "$relative is a type the directory accepts"
+            if (@(".md", ".txt", ".json", ".yaml", ".yml") -notcontains $ext) { continue }
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            Assert-True (-not $text.StartsWith("#!")) "$relative does not start with #!"
+            if ($ext -eq ".json") {
+                # Links may stay in the manifest's link fields.
+                $text = ($text -split "`n" | Where-Object { $_ -notmatch '^\s*"(homepage|repository|url)"\s*:' }) -join "`n"
+            }
+            # A technology name, not a web address.
+            $text = $text -replace 'ASP\.NET', 'ASP-NET'
+            $hit = [regex]::Match($text, $refused)
+            Assert-True (-not $hit.Success) "$relative holds refused text '$($hit.Value)'"
+        }
     }
 
     Write-Host "`nAll $passCount/$testCount tests passed successfully!" -ForegroundColor Green

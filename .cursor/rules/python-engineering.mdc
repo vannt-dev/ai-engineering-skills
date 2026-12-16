@@ -27,4 +27,4 @@ Apply Python-specific guidance without replacing the repository's selected packa
 
 Use the repository's environment and scripts. Run focused tests and configured type or lint checks before broader suites. Formatters and notebook normalization mutate files and require implementation authority.
 
-Do not install or upgrade dependencies, change lockfiles, or create a new environment strategy unless the task requires it.
+Do not add or upgrade dependencies, change lockfiles, or create a new environment strategy unless the task requires it.
