@@ -13,6 +13,7 @@ $validateEvalsScript = Join-Path $scriptsDir "validate-evals.ps1"
 $runEvalsScript = Join-Path $scriptsDir "run-behavior-evals.ps1"
 $compareEvalsScript = Join-Path $scriptsDir "compare-eval-runs.ps1"
 $triggerReportScript = Join-Path $scriptsDir "skill-trigger-report.ps1"
+$cursorRulesScript = Join-Path $scriptsDir "build-cursor-rules.ps1"
 $manifest = Get-Content -LiteralPath (Join-Path $collectionRoot "skillset.json") -Raw | ConvertFrom-Json
 $expectedSkillCount = @($manifest.skills).Count
 $powerShellExecutable = (Get-Process -Id $PID).Path
@@ -33,6 +34,16 @@ function New-ValidationFixture([string]$Name) {
     $fixtureRoot = Join-Path $testRoot $Name
     New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
     foreach ($relativePath in @("skills", "scripts", "schemas", "skillset.json", ".codex-plugin", ".claude-plugin", "README.md")) {
+        Copy-Item -LiteralPath (Join-Path $collectionRoot $relativePath) -Destination $fixtureRoot -Recurse -Force
+    }
+    return $fixtureRoot
+}
+
+# A copy of the parts the Cursor rules generator reads, without the committed .cursor folder.
+function New-CursorRulesFixture([string]$Name) {
+    $fixtureRoot = Join-Path $testRoot $Name
+    New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+    foreach ($relativePath in @("skills", "scripts", "skillset.json")) {
         Copy-Item -LiteralPath (Join-Path $collectionRoot $relativePath) -Destination $fixtureRoot -Recurse -Force
     }
     return $fixtureRoot
@@ -976,6 +987,97 @@ try {
         '{"schemaVersion": 2, "cases": []}' | Set-Content -LiteralPath (Join-Path $foreignFolder "aggregate-result.json")
         $foreign = Invoke-ScriptProcess $triggerReportScript @($foreignFolder)
         Assert-Equal 2 $foreign.ExitCode "An unknown schema version exits 2: $($foreign.Output)"
+    }
+
+    Invoke-TestCase "Cursor rules generator writes one rule per skill from its SKILL.md" {
+        $fixture = New-CursorRulesFixture "cursor-generate"
+        $result = Invoke-ScriptProcess (Join-Path $fixture "scripts\build-cursor-rules.ps1") @()
+        Assert-Equal 0 $result.ExitCode "The generator exits 0: $($result.Output)"
+        $rulesDir = Join-Path $fixture ".cursor\rules"
+        $rules = @(Get-ChildItem -LiteralPath $rulesDir -Filter "*.mdc" -File)
+        Assert-Equal $expectedSkillCount $rules.Count "One rule per skill in skillset.json"
+        foreach ($skill in @($manifest.skills)) {
+            $rulePath = Join-Path $rulesDir "$($skill.name).mdc"
+            Assert-True (Test-Path -LiteralPath $rulePath -PathType Leaf) "A rule exists for $($skill.name)"
+            $skillText = [System.IO.File]::ReadAllText((Join-Path $fixture "skills\$($skill.name)\SKILL.md"))
+            $description = [regex]::Match($skillText, '(?m)^description:[ \t]*(.*?)\r?$').Groups[1].Value
+            $bytes = [System.IO.File]::ReadAllBytes($rulePath)
+            Assert-True (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB)) "$($skill.name).mdc has no byte order mark"
+            $ruleText = [System.Text.Encoding]::UTF8.GetString($bytes)
+            Assert-True (-not $ruleText.Contains("`r")) "$($skill.name).mdc uses LF line endings"
+            $expectedHead = "---`ndescription: $description`nglobs:`nalwaysApply: false`n---`n"
+            Assert-True $ruleText.StartsWith($expectedHead) "$($skill.name).mdc starts with the Cursor frontmatter: $($ruleText.Substring(0, [Math]::Min(300, $ruleText.Length)))"
+            $title = [regex]::Match($skillText, '(?m)^# .+$').Value
+            Assert-True ($ruleText.Contains("`n$title`n")) "$($skill.name).mdc carries the SKILL.md body"
+            Assert-True ($ruleText.EndsWith("`n") -and -not $ruleText.EndsWith("`n`n")) "$($skill.name).mdc ends with one newline"
+            Assert-True ($ruleText -notmatch '(?m)^name:') "$($skill.name).mdc drops the skill-only name field"
+        }
+        $dotnet = [System.IO.File]::ReadAllText((Join-Path $rulesDir "dotnet-engineering.mdc"))
+        Assert-True ($dotnet -match '(?m)^description: Implement, debug, review, refactor, and test C# or \.NET') "A description with # is copied as written"
+    }
+
+    Invoke-TestCase "Cursor rules include a skill's linked reference files" {
+        $fixture = New-CursorRulesFixture "cursor-references"
+        $result = Invoke-ScriptProcess (Join-Path $fixture "scripts\build-cursor-rules.ps1") @()
+        Assert-Equal 0 $result.ExitCode "The generator exits 0: $($result.Output)"
+        $rule = [System.IO.File]::ReadAllText((Join-Path $fixture ".cursor\rules\database-engineering.mdc"))
+        Assert-True ($rule -notmatch '\]\(references/') "No link points at a file the rules folder does not have"
+        Assert-True ($rule.Contains("## Reference: references/postgresql.md")) "The reference is included under its own heading"
+        Assert-True ($rule.Contains("# PostgreSQL Guidance")) "The reference text is included"
+        Assert-True ($rule.Contains('read the reference "references/postgresql.md" below')) "The link points at the included text"
+
+        $skillPath = Join-Path $fixture "skills\go-engineering\SKILL.md"
+        $text = [System.IO.File]::ReadAllText($skillPath) + "`nSee [the notes](references/missing.md).`n"
+        [System.IO.File]::WriteAllText($skillPath, $text)
+        $broken = Invoke-ScriptProcess (Join-Path $fixture "scripts\build-cursor-rules.ps1") @()
+        Assert-Equal 2 $broken.ExitCode "A link to a missing file exits 2: $($broken.Output)"
+        Assert-True ($broken.Output -match "references/missing\.md") "The error names the missing file: $($broken.Output)"
+    }
+
+    Invoke-TestCase "Cursor rules -Check fails when a rule is stale, missing, or extra" {
+        $fixture = New-CursorRulesFixture "cursor-check"
+        $generator = Join-Path $fixture "scripts\build-cursor-rules.ps1"
+        $rulesDir = Join-Path $fixture ".cursor\rules"
+        $missingBefore = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $missingBefore.ExitCode "-Check fails before any rule is written: $($missingBefore.Output)"
+        Assert-True (-not (Test-Path -LiteralPath $rulesDir)) "-Check writes nothing"
+
+        Invoke-ScriptProcess $generator @() | Out-Null
+        $fresh = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 0 $fresh.ExitCode "-Check passes right after generating: $($fresh.Output)"
+
+        $skillPath = Join-Path $fixture "skills\debug-issue\SKILL.md"
+        [System.IO.File]::WriteAllText($skillPath, [System.IO.File]::ReadAllText($skillPath) + "`n- A new rule.`n")
+        $rulePath = Join-Path $rulesDir "debug-issue.mdc"
+        $before = [System.IO.File]::ReadAllText($rulePath)
+        $stale = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $stale.ExitCode "-Check fails after a SKILL.md edit: $($stale.Output)"
+        Assert-True ($stale.Output -match "debug-issue\.mdc") "-Check names the stale rule: $($stale.Output)"
+        Assert-Equal $before ([System.IO.File]::ReadAllText($rulePath)) "-Check leaves the stale rule as it was"
+
+        Invoke-ScriptProcess $generator @() | Out-Null
+        Remove-Item -LiteralPath (Join-Path $rulesDir "plan-change.mdc")
+        $missing = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $missing.ExitCode "-Check fails when a rule is missing: $($missing.Output)"
+        Assert-True ($missing.Output -match "plan-change\.mdc") "-Check names the missing rule: $($missing.Output)"
+
+        Invoke-ScriptProcess $generator @() | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $rulesDir "retired-skill.mdc"), "---`n---`n")
+        $extra = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $extra.ExitCode "-Check fails on a rule for a skill not in skillset.json: $($extra.Output)"
+        Assert-True ($extra.Output -match "retired-skill\.mdc") "-Check names the extra rule: $($extra.Output)"
+
+        Invoke-ScriptProcess $generator @() | Out-Null
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $rulesDir "retired-skill.mdc"))) "The generator removes a rule for a skill not in skillset.json"
+        $crlfPath = Join-Path $rulesDir "review-code.mdc"
+        [System.IO.File]::WriteAllText($crlfPath, ([System.IO.File]::ReadAllText($crlfPath) -replace "`n", "`r`n"))
+        $crlf = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 0 $crlf.ExitCode "-Check accepts a checkout with CRLF line endings: $($crlf.Output)"
+    }
+
+    Invoke-TestCase "Committed Cursor rules match the skills" {
+        $committed = Invoke-ScriptProcess $cursorRulesScript @("-Check")
+        Assert-Equal 0 $committed.ExitCode "Run scripts/build-cursor-rules.ps1 and commit .cursor/rules: $($committed.Output)"
     }
 
     Write-Host "`nAll $passCount/$testCount tests passed successfully!" -ForegroundColor Green

@@ -343,6 +343,18 @@ sh scripts/install-skills.sh --target codex --scope project --project-root ~/src
 
 Version 1.0.0 moved Antigravity user installs from `.gemini/antigravity/skills` to the [current global location](https://codelabs.developers.google.com/getting-started-with-antigravity-skills), `.gemini/config/skills`. Re-running an existing managed Antigravity or Universal user installation with `-Overwrite` migrates only the skill directories listed in its legacy receipt and preserves unrelated directories.
 
+### Use in Cursor
+
+Cursor reads rules, not skills, so `.cursor/rules/` holds one rule per skill, made from its
+`SKILL.md`. Copy that folder into the root of your project. Each rule keeps the skill's
+description, has no globs, and sets `alwaysApply: false`, so Cursor's agent opens a rule when its
+description fits the task. A rule cannot follow links, so the files a skill links to (such as
+`references/postgresql.md`) are added at the end of its rule.
+
+The rules are generated: after changing a skill, run `.\scripts\build-cursor-rules.ps1` and commit
+the result. `.\scripts\build-cursor-rules.ps1 -Check` changes nothing and fails when a rule is
+stale, missing, or left over from a removed skill; CI runs it on every pull request.
+
 ## Uninstall
 
 Preview or remove a receipt-managed installation:
