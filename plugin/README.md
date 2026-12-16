@@ -1,4 +1,4 @@
-# ai-engineering-skills
+# polyglot-workflows
 
 Eighteen skills for software work in projects that mix languages.
 
