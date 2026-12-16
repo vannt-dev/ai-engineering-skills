@@ -30,7 +30,7 @@ function Get-RelativePath([string]$Root, [string]$Path) {
 }
 
 # Maps each path under plugin/ that this script owns to the text it should hold.
-function Get-ExpectedFiles {
+function Get-ExpectedFileMap {
     $expected = [ordered]@{}
     $manifest = Read-Text (Join-Path $collectionRoot "skillset.json") | ConvertFrom-Json
     foreach ($skill in $manifest.skills) {
@@ -49,7 +49,7 @@ function Get-ExpectedFiles {
     return $expected
 }
 
-function Get-OwnedFiles {
+function Get-OwnedFileList {
     $owned = @()
     if (Test-Path -LiteralPath $pluginSkills) {
         $owned += Get-ChildItem -LiteralPath $pluginSkills -Recurse -File | ForEach-Object { Get-RelativePath $pluginDir $_.FullName }
@@ -59,8 +59,8 @@ function Get-OwnedFiles {
     return $owned
 }
 
-$expected = Get-ExpectedFiles
-$owned = Get-OwnedFiles
+$expected = Get-ExpectedFileMap
+$owned = Get-OwnedFileList
 
 if ($Check) {
     $problems = [System.Collections.Generic.List[string]]::new()
