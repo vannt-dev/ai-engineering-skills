@@ -34,6 +34,9 @@ jobs:
       - name: Check Cursor rules match the skills
         shell: pwsh
         run: ./scripts/build-cursor-rules.ps1 -Check
+      - name: Check the directory plugin copy matches the skills
+        shell: pwsh
+        run: ./scripts/build-directory-plugin.ps1 -Check
       - name: Test installer tooling
         shell: pwsh
         run: ./scripts/test-tooling.ps1
