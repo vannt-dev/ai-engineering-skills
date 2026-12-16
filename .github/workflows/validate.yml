@@ -31,6 +31,9 @@ jobs:
       - name: Validate behavioral eval fixtures
         shell: pwsh
         run: ./scripts/validate-evals.ps1
+      - name: Check Cursor rules match the skills
+        shell: pwsh
+        run: ./scripts/build-cursor-rules.ps1 -Check
       - name: Test installer tooling
         shell: pwsh
         run: ./scripts/test-tooling.ps1

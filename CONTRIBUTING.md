@@ -6,7 +6,8 @@
 2. Write `description` so it states what the skill does and when to use it (and, where relevant, when not to). This is the only signal an agent has to pick the right skill.
 3. Add the skill to `skillset.json` with a `category` of `workflow` or `stack`.
 4. Optionally add `skills/<skill-name>/agents/openai.yaml` with `interface.display_name`, `interface.short_description`, and `interface.default_prompt` (the default prompt must reference the skill as `$<skill-name>`). This is Codex-specific UI metadata and is never required.
-5. Run the checks below before opening a PR.
+5. Run `.\scripts\build-cursor-rules.ps1` to write its Cursor rule, `.cursor/rules/<skill-name>.mdc`. Run it again after any later change to the skill's `SKILL.md` or the files it links to.
+6. Run the checks below before opening a PR.
 
 ## Changing an existing skill
 

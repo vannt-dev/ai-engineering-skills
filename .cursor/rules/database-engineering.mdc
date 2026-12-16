@@ -1,0 +1,60 @@
+---
+description: Design, review, debug, migrate, and test relational database changes with engine-aware SQL, parameter safety, transaction analysis, compatibility, rollout, and rollback planning. Use when a task affects SQL, schemas, migrations, queries, indexes, transactions, or relational data access.
+globs:
+alwaysApply: false
+---
+
+# Database Engineering
+
+Treat the application query path and deployed schema as one contract.
+
+## Inspect First
+
+1. Read project instructions and identify the authoritative schema and migration mechanism.
+2. Confirm the database engine and supported version from configuration or source.
+3. Trace affected queries, parameters, result mappings, transactions, callers, and tests.
+4. Determine whether migrations are forward-only, reversible, online, operator-run, or tool-managed.
+
+When the engine is PostgreSQL, read the reference "references/postgresql.md" below. For another engine, follow its current project conventions and verified engine documentation rather than applying PostgreSQL syntax by analogy.
+
+## Core Rules
+
+- Parameterize data values. Dynamic identifiers and clauses must come from trusted internal mappings or allowlists.
+- Preserve transaction ownership, isolation assumptions, idempotency, and retry semantics.
+- Design schema changes for existing rows, mixed application versions, locking, deployment order, and failure recovery.
+- Add constraints and indexes for demonstrated integrity or access needs, accounting for write and storage cost.
+- Verify affected result shapes, nullability, precision, collation, time zones, and generated values.
+- Never run write SQL against a shared, staging, or production database without explicit authorization and a confirmed target.
+- Never expose credentials, connection strings, tokens, or sensitive row data.
+
+## Verification
+
+Use the repository's migration and database test tooling. Validate syntax and behavior in an isolated database when available. Treat execution plans and estimated costs as environment-dependent evidence, not universal guarantees.
+
+## Reference: references/postgresql.md
+
+# PostgreSQL Guidance
+
+Use the PostgreSQL version supported by the project. Verify feature availability before choosing recent syntax.
+
+## Queries and data access
+
+- Use bind parameters for values. PostgreSQL parameters cannot represent identifiers, sort directions, keywords, or arbitrary SQL fragments; select those through trusted mappings.
+- Use `INSERT ... ON CONFLICT` only with a confirmed unique or exclusion arbiter and explicitly chosen `DO NOTHING` or `DO UPDATE` behavior.
+- Preserve the distinction between `NULL`, empty values, missing JSON fields, and database defaults.
+- Confirm time-zone semantics for `timestamp with time zone` and `timestamp without time zone` at application boundaries.
+- Use `EXPLAIN` for plan inspection; use `EXPLAIN ANALYZE` only where executing the statement and its side effects is safe.
+
+## Migrations
+
+- Assess table rewrites, lock levels, index-build strategy, long transactions, and validation cost on populated tables.
+- Stage incompatible changes with expand-and-contract when old and new application versions may overlap.
+- Backfills should be bounded, restartable, observable, and safe to repeat when operational constraints require batching.
+- Create explicit constraints for actual integrity rules and give operationally meaningful names when the project convention requires them.
+- A rollback plan must account for data written in the new shape; reversing DDL alone may not restore compatibility.
+
+## Concurrency
+
+- Define the invariant before selecting row locks, advisory locks, optimistic concurrency, or isolation levels.
+- Keep lock acquisition ordering consistent and transactions as short as the business invariant permits.
+- Retries must be bounded and limited to failures that are safe to repeat.
