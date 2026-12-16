@@ -1006,13 +1006,22 @@ try {
             Assert-True (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB)) "$($skill.name).mdc has no byte order mark"
             $ruleText = [System.Text.Encoding]::UTF8.GetString($bytes)
             Assert-True (-not $ruleText.Contains("`r")) "$($skill.name).mdc uses LF line endings"
-            $expectedHead = "---`ndescription: $description`nglobs:`nalwaysApply: false`n---`n"
+            # Cursor splits the globs line on commas, so a stack skill's appliesTo patterns are joined
+            # with commas and no spaces; a workflow skill has no appliesTo and keeps empty globs.
+            $appliesTo = $skill.PSObject.Properties["appliesTo"]
+            $globsLine = if ($null -eq $appliesTo) { "globs:" } else { "globs: " + (@($appliesTo.Value) -join ",") }
+            if ($skill.category -eq "workflow") { Assert-Equal "globs:" $globsLine "$($skill.name) is a workflow skill without appliesTo" }
+            $expectedHead = "---`ndescription: $description`n$globsLine`nalwaysApply: false`n---`n"
             Assert-True $ruleText.StartsWith($expectedHead) "$($skill.name).mdc starts with the Cursor frontmatter: $($ruleText.Substring(0, [Math]::Min(300, $ruleText.Length)))"
             $title = [regex]::Match($skillText, '(?m)^# .+$').Value
             Assert-True ($ruleText.Contains("`n$title`n")) "$($skill.name).mdc carries the SKILL.md body"
             Assert-True ($ruleText.EndsWith("`n") -and -not $ruleText.EndsWith("`n`n")) "$($skill.name).mdc ends with one newline"
             Assert-True ($ruleText -notmatch '(?m)^name:') "$($skill.name).mdc drops the skill-only name field"
         }
+        $go = [System.IO.File]::ReadAllText((Join-Path $rulesDir "go-engineering.mdc"))
+        Assert-True ($go -match '(?m)^globs: \*\*/\*\.go,\*\*/go\.mod$') "go-engineering gets its appliesTo as Cursor globs: $go"
+        $plan = [System.IO.File]::ReadAllText((Join-Path $rulesDir "plan-change.mdc"))
+        Assert-True ($plan -match '(?m)^globs:$') "plan-change keeps empty globs"
         $dotnet = [System.IO.File]::ReadAllText((Join-Path $rulesDir "dotnet-engineering.mdc"))
         Assert-True ($dotnet -match '(?m)^description: Implement, debug, review, refactor, and test C# or \.NET') "A description with # is copied as written"
     }
@@ -1074,6 +1083,33 @@ try {
         [System.IO.File]::WriteAllText($crlfPath, ([System.IO.File]::ReadAllText($crlfPath) -replace "`n", "`r`n"))
         $crlf = Invoke-ScriptProcess $generator @("-Check")
         Assert-Equal 0 $crlf.ExitCode "-Check accepts a checkout with CRLF line endings: $($crlf.Output)"
+    }
+
+    Invoke-TestCase "Cursor rules take their globs from appliesTo in skillset.json" {
+        $fixture = New-CursorRulesFixture "cursor-globs"
+        $generator = Join-Path $fixture "scripts\build-cursor-rules.ps1"
+        $skillsetPath = Join-Path $fixture "skillset.json"
+        $original = [System.IO.File]::ReadAllText($skillsetPath)
+        Invoke-ScriptProcess $generator @() | Out-Null
+
+        # A skill with one appliesTo pattern gets exactly that one glob.
+        $fixtureManifest = $original | ConvertFrom-Json
+        @($fixtureManifest.skills | Where-Object { $_.name -eq "go-engineering" })[0].appliesTo = @("**/*.go")
+        [System.IO.File]::WriteAllText($skillsetPath, ($fixtureManifest | ConvertTo-Json -Depth 10))
+        $stale = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $stale.ExitCode "-Check fails after an appliesTo edit: $($stale.Output)"
+        Assert-True ($stale.Output -match "go-engineering\.mdc is stale") "-Check names the rule: $($stale.Output)"
+        $written = Invoke-ScriptProcess $generator @()
+        Assert-Equal 0 $written.ExitCode "The generator exits 0: $($written.Output)"
+        $go = [System.IO.File]::ReadAllText((Join-Path $fixture ".cursor\rules\go-engineering.mdc"))
+        Assert-True ($go -match '(?m)^globs: \*\*/\*\.go$') "A single pattern is written as one glob: $go"
+
+        # Cursor cannot escape a comma inside a glob, so such a pattern is refused, not split.
+        @($fixtureManifest.skills | Where-Object { $_.name -eq "go-engineering" })[0].appliesTo = @("**/*.{go,mod}")
+        [System.IO.File]::WriteAllText($skillsetPath, ($fixtureManifest | ConvertTo-Json -Depth 10))
+        $comma = Invoke-ScriptProcess $generator @()
+        Assert-Equal 2 $comma.ExitCode "A pattern with a comma exits 2: $($comma.Output)"
+        Assert-True ($comma.Output -match [regex]::Escape("**/*.{go,mod}")) "The error names the pattern: $($comma.Output)"
     }
 
     Invoke-TestCase "Committed Cursor rules match the skills" {

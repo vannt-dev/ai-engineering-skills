@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test TypeScript projects using repository-compatible compiler, package manager, runtime, framework, contract, async, and testing practices. Use when affected files include tsconfig files, TypeScript source, typed JavaScript, package manifests, or TypeScript tests.
-globs:
+globs: **/*.ts,**/*.tsx,**/tsconfig*.json
 alwaysApply: false
 ---
 

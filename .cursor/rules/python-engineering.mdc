@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test Python projects using repository-compatible runtime, packaging, typing, async, resource, framework, and testing practices. Use when affected files include pyproject.toml, setup configuration, requirements files, Python source, notebooks, or Python tests.
-globs:
+globs: **/*.py,**/pyproject.toml,**/requirements*.txt
 alwaysApply: false
 ---
 

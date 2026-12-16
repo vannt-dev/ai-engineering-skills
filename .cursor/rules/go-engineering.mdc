@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test Go projects using repository-compatible module, package, context, error, concurrency, API, and testing practices. Use when affected files include go.mod, go.work, Go source, generated Go code, or Go tests.
-globs:
+globs: **/*.go,**/go.mod
 alwaysApply: false
 ---
 

@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test Java projects using repository-compatible JDK, build tool, framework, concurrency, transaction, and testing practices. Use when affected files include pom.xml or other JVM build files, Java source, JVM configuration, or Java test code.
-globs:
+globs: **/*.java,**/pom.xml,**/build.gradle,**/build.gradle.kts
 alwaysApply: false
 ---
 

@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test Dart and Flutter projects using repository-compatible SDK, package, null-safety, async, widget, and testing practices. Use when affected files include pubspec.yaml, .dart source, generated Dart code, or Flutter or Dart tests.
-globs:
+globs: **/*.dart,**/pubspec.yaml
 alwaysApply: false
 ---
 
