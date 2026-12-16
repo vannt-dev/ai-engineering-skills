@@ -1095,7 +1095,14 @@ try {
         }
         $agentDirs = @(Get-ChildItem -LiteralPath (Join-Path $pluginDir "skills") -Recurse -Directory | Where-Object { $_.Name -eq "agents" })
         Assert-Equal 0 $agentDirs.Count "plugin/ leaves out the Codex agents/ files"
-        Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "icon.png")) "plugin/ has icon.png"
+        Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir ".claude-plugin\icon.png")) "plugin/ has .claude-plugin/icon.png"
+        # The directory refuses "ai-engineering-skills" as too close to another plugin's name, so the
+        # directory copy has its own name; everything else in the manifest is the root manifest's.
+        $copy = Get-Content -Raw -LiteralPath (Join-Path $pluginDir ".claude-plugin\plugin.json") | ConvertFrom-Json
+        $root = Get-Content -Raw -LiteralPath (Join-Path $collectionRoot ".claude-plugin\plugin.json") | ConvertFrom-Json
+        Assert-Equal "polyglot-workflows" $copy.name "The directory copy is named polyglot-workflows"
+        Assert-Equal $root.version $copy.version "The directory copy has the root version"
+        Assert-Equal $root.description $copy.description "The directory copy has the root description"
         Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "README.md")) "plugin/ has README.md"
     }
 

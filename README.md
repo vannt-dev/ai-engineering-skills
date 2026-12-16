@@ -360,10 +360,11 @@ stale, missing, or left over from a removed skill; CI runs it on every pull requ
 `plugin/` is the folder submitted to the Claude plugin directory. The directory takes only Markdown,
 text, JSON, YAML and images there, and refuses text with install steps, commands or web addresses,
 so `plugin/` holds a copy of each skill (without the Codex `agents/` files), a copy of
-`.claude-plugin/plugin.json`, a short README and an icon. It is generated: after changing a skill
+`.claude-plugin/plugin.json` named `polyglot-workflows` (the directory refuses
+`ai-engineering-skills` as too close to another plugin's name), a short README and an icon. It is generated: after changing a skill
 or the manifest, run `.\scripts\build-directory-plugin.ps1` and commit the result; `-Check` fails
 in CI when the copy is stale, and `scripts/test-tooling.ps1` refuses text the directory would
-refuse. `plugin/README.md` and `plugin/icon.png` are kept by hand.
+refuse. `plugin/README.md` and `plugin/.claude-plugin/icon.png` are kept by hand.
 
 ## Uninstall
 

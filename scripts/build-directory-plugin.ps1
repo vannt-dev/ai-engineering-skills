@@ -7,9 +7,9 @@ param(
 
 # Writes plugin/, the folder submitted to the Claude plugin directory: a copy of each skill in
 # skillset.json (SKILL.md and its reference files, without the Codex agents/ folder) and a copy of
-# .claude-plugin/plugin.json. From an organization that is not Verified the directory takes only
+# .claude-plugin/plugin.json under the name polyglot-workflows. From an organization that is not Verified the directory takes only
 # Markdown, text, JSON, YAML and images, so the folder holds no scripts. plugin/README.md and
-# plugin/icon.png are kept by hand and left alone.
+# plugin/.claude-plugin/icon.png are kept by hand and left alone.
 # Exit codes: 0 plugin/ is written (or, with -Check, current), 1 -Check found a difference,
 # 2 a skill could not be read.
 
@@ -20,6 +20,7 @@ $collectionRoot = Split-Path -Parent $PSScriptRoot
 $pluginDir = Join-Path $collectionRoot "plugin"
 $pluginSkills = Join-Path $pluginDir "skills"
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$directoryName = "polyglot-workflows"
 
 function Read-Text([string]$Path) {
     return ([System.IO.File]::ReadAllText($Path, $utf8NoBom) -replace "`r`n", "`n").TrimStart([char]0xFEFF)
@@ -45,7 +46,15 @@ function Get-ExpectedFileMap {
             $expected["skills/$($skill.name)/$relative"] = Read-Text $file.FullName
         }
     }
-    $expected[".claude-plugin/plugin.json"] = Read-Text (Join-Path (Join-Path $collectionRoot ".claude-plugin") "plugin.json")
+    # The directory refuses "ai-engineering-skills" as too close to another plugin's name, so its copy
+    # is named $directoryName; the rest of the manifest is the root manifest as it is.
+    $rootManifest = Read-Text (Join-Path (Join-Path $collectionRoot ".claude-plugin") "plugin.json")
+    $namePattern = '"name":\s*"ai-engineering-skills"'
+    if (-not [regex]::IsMatch($rootManifest, $namePattern)) {
+        Write-Error ".claude-plugin/plugin.json does not name the plugin ai-engineering-skills" -ErrorAction Continue
+        exit 2
+    }
+    $expected[".claude-plugin/plugin.json"] = ([regex]$namePattern).Replace($rootManifest, "`"name`": `"$directoryName`"", 1)
     return $expected
 }
 
