@@ -25,6 +25,6 @@ Apply .NET-specific guidance without imposing one application architecture.
 
 ## Verification
 
-Prefer repository scripts. Otherwise derive the narrowest valid `dotnet restore`, `dotnet build`, and `dotnet test` commands from the actual solution or project structure. Run formatting only when authorized because formatters mutate files.
+Prefer repository scripts. Otherwise derive the narrowest valid build and test commands from the actual solution or project structure. Run formatting only when authorized because formatters mutate files.
 
 Do not upgrade SDKs, packages, analyzers, language versions, or project style unless the task requires it.
