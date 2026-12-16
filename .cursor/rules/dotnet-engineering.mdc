@@ -1,6 +1,6 @@
 ---
 description: Implement, debug, review, refactor, and test C# or .NET projects using repository-compatible SDK, project, dependency injection, async, API, data-access, and testing practices. Use when affected files include .sln, .csproj, .fsproj, .cs, .fs, or .NET build configuration.
-globs:
+globs: **/*.cs,**/*.csproj,**/*.sln,**/*.slnx,**/Directory.Build.props
 alwaysApply: false
 ---
 

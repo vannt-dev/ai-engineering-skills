@@ -347,11 +347,16 @@ Version 1.0.0 moved Antigravity user installs from `.gemini/antigravity/skills` 
 
 Cursor reads rules, not skills, so `.cursor/rules/` holds one rule per skill, made from its
 `SKILL.md`. Copy that folder into the root of your project. Each rule keeps the skill's
-description, has no globs, and sets `alwaysApply: false`, so Cursor's agent opens a rule when its
-description fits the task. A rule cannot follow links, so the files a skill links to (such as
+description and sets `alwaysApply: false`. A stack rule (such as `go-engineering`) also has globs,
+taken from the skill's `appliesTo` patterns in `skillset.json` and written the way Cursor reads
+them, comma-separated with no spaces (`globs: **/*.go,**/go.mod`), so Cursor attaches it when a
+matching file is in the chat. A workflow rule (such as `plan-change`) has empty globs, so Cursor's
+agent opens it when its description fits the task. Cursor cannot escape a comma inside a glob, so
+the generator refuses an `appliesTo` pattern with a comma, such as `**/*.{ts,tsx}`; list each
+pattern on its own instead. A rule cannot follow links, so the files a skill links to (such as
 `references/postgresql.md`) are added at the end of its rule.
 
-The rules are generated: after changing a skill, run `.\scripts\build-cursor-rules.ps1` and commit
+The rules are generated: after changing a skill or its `appliesTo`, run `.\scripts\build-cursor-rules.ps1` and commit
 the result. `.\scripts\build-cursor-rules.ps1 -Check` changes nothing and fails when a rule is
 stale, missing, or left over from a removed skill; CI runs it on every pull request.
 

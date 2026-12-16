@@ -6,8 +6,10 @@ param(
 )
 
 # Writes .cursor/rules/<skill>.mdc for each skill in skillset.json from skills/<skill>/SKILL.md, so
-# Cursor users can copy one folder into a project. Each rule keeps the skill's description and
-# has no globs and alwaysApply: false, so Cursor's agent opens it when the description fits the task.
+# Cursor users can copy one folder into a project. Each rule keeps the skill's description and sets
+# alwaysApply: false. A stack skill's appliesTo patterns in skillset.json become the rule's globs, so
+# Cursor attaches it when a matching file is in the chat; a workflow skill has no appliesTo and keeps
+# empty globs, so Cursor's agent opens it when the description fits the task.
 # A Cursor rule cannot follow a link to another file, so a SKILL.md link to a Markdown file inside
 # the skill folder is replaced by a pointer, and that file's text is added at the end of the rule.
 # Exit codes: 0 the rules are written (or, with -Check, current), 1 -Check found a difference,
@@ -50,7 +52,22 @@ function Convert-SkillLink([string]$Text, [string]$SkillDir, [string]$FromDir, [
         })
 }
 
-function Build-Rule([string]$SkillName) {
+# Cursor reads globs as one line split on commas, with no way to escape a comma inside a pattern, so
+# the appliesTo patterns are joined with commas (no spaces) and a pattern that has one is refused.
+function ConvertTo-CursorGlob($Skill) {
+    # Read the property directly: a workflow skill has none, and a one-element list must stay a list.
+    $appliesTo = $Skill.PSObject.Properties["appliesTo"]
+    if ($null -eq $appliesTo) { return "" }
+    $patterns = @($appliesTo.Value)
+    foreach ($pattern in $patterns) {
+        if ($pattern.Contains(",")) {
+            throw "skillset.json gives $($Skill.name) the appliesTo pattern '$pattern'; a Cursor glob cannot hold a comma."
+        }
+    }
+    return $patterns -join ","
+}
+
+function Build-Rule([string]$SkillName, [string]$Glob) {
     $skillDir = Join-Path (Join-Path $collectionRoot "skills") $SkillName
     $skillPath = Join-Path $skillDir "SKILL.md"
     if (-not (Test-Path -LiteralPath $skillPath -PathType Leaf)) {
@@ -65,7 +82,8 @@ function Build-Rule([string]$SkillName) {
     $included = [System.Collections.Generic.List[string]]::new()
     $body = Convert-SkillLink $text.Substring($frontmatter.Length).Trim() $skillDir $skillDir $SkillName $included
     $parts = [System.Collections.Generic.List[string]]::new()
-    $parts.Add("---`ndescription: $description`nglobs:`nalwaysApply: false`n---`n`n$body")
+    $globsLine = if ($Glob) { "globs: $Glob" } else { "globs:" }
+    $parts.Add("---`ndescription: $description`n$globsLine`nalwaysApply: false`n---`n`n$body")
     # An included file may link to further files; each is added once, in the order first named.
     for ($index = 0; $index -lt $included.Count; $index++) {
         $referencePath = Join-Path $skillDir $included[$index]
@@ -79,7 +97,7 @@ try {
     $manifest = Read-Text (Join-Path $collectionRoot "skillset.json") | ConvertFrom-Json
     $expected = [ordered]@{}
     foreach ($skill in @($manifest.skills)) {
-        $expected["$($skill.name).mdc"] = Build-Rule $skill.name
+        $expected["$($skill.name).mdc"] = Build-Rule $skill.name (ConvertTo-CursorGlob $skill)
     }
 } catch {
     Write-Error -ErrorAction Continue $_.Exception.Message
