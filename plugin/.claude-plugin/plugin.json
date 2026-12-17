@@ -1,6 +1,6 @@
 {
   "name": "polyglot-workflows",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Portable software-engineering workflows and stack guidance for polyglot projects.",
   "author": {
     "name": "vannt-dev",
