@@ -7,6 +7,21 @@ Versioning follows semver against `skillset.json`'s `version` field:
 - **minor** — new skill added, or new optional metadata/target support.
 - **major** — breaking change to `skillset.json` schema, canonical frontmatter, or install layout.
 
+## [1.9.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.8.0...v1.9.0) (2026-12-17)
+
+
+### Features
+
+* **cursor:** write globs from appliesTo for stack rules ([#59](https://github.com/vannt-dev/ai-engineering-skills/issues/59)) ([1ed3152](https://github.com/vannt-dev/ai-engineering-skills/commit/1ed315286931272ed62bcc2e59ba8c87bbb4ac34))
+* **plugin:** add plugin/ for the Claude plugin directory ([#55](https://github.com/vannt-dev/ai-engineering-skills/issues/55)) ([ac07dc3](https://github.com/vannt-dev/ai-engineering-skills/commit/ac07dc3cdd6d6709f99f198381ab9f5b56756c2b))
+
+
+### Bug Fixes
+
+* **plugin:** name the directory copy polyglot-workflows ([#57](https://github.com/vannt-dev/ai-engineering-skills/issues/57)) ([77b2cb3](https://github.com/vannt-dev/ai-engineering-skills/commit/77b2cb3d2f125e2695a4e4c28555b386b1bd79e1))
+* **skills:** drop build wrapper wording the directory refuses ([#60](https://github.com/vannt-dev/ai-engineering-skills/issues/60)) ([ae59f3f](https://github.com/vannt-dev/ai-engineering-skills/commit/ae59f3f33d8b48d4e04bfdebe32f375823a7b9e2))
+* **skills:** drop build-tool command names the directory refuses ([#58](https://github.com/vannt-dev/ai-engineering-skills/issues/58)) ([7d974c9](https://github.com/vannt-dev/ai-engineering-skills/commit/7d974c97505089da8bef57b5bab913017532582b))
+
 ## [1.8.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.7.0...v1.8.0) (2026-12-16)
 
 
