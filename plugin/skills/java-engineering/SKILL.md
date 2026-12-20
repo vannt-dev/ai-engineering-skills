@@ -1,6 +1,6 @@
 ---
 name: java-engineering
-description: Implement, debug, review, refactor, and test Java projects using repository-compatible JDK, build tool, framework, concurrency, transaction, and testing practices. Use when affected files include pom.xml or other JVM build files, Java source, JVM configuration, or Java test code.
+description: Implement, debug, review, refactor, and test Java projects using repository-compatible JDK, build tool, framework, concurrency, transaction, and testing practices. Use when affected files include JVM build files, Java source, JVM configuration, or Java test code.
 ---
 
 # Java Engineering
