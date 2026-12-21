@@ -1160,7 +1160,7 @@ try {
 
     Invoke-TestCase "Directory plugin holds only accepted file types and no refused text" {
         $allowed = @(".md", ".txt", ".json", ".yaml", ".yml", ".png", ".jpg", ".jpeg", ".gif", ".webp")
-        $refused = '(?i)\binstall|\b(pom\.xml|npm|npx|pnpm|yarn|brew|pip|winget|choco|scoop|curl|wget|maven|mvn|gradle|nuget|cargo|gem|composer|poetry|conda|apt-get)\b|\bdotnet (restore|add|tool)\b|https?://|www\.|\b[\w-]+\.(com|dev|io|org|ai|net|app)\b|\S+@\S+\.\w+|\$\{|\$[A-Za-z_]{2,}|\.mcp\.json|settings(\.local)?\.json|CLAUDE\.md|AGENTS\.md|\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit)\b|&#\d+;'
+        $refused = '(?i)\binstall|\b(pom\.xml|npm|npx|pnpm|yarn|brew|pip|winget|choco|scoop|curl|wget|maven|mvn|gradle|nuget|cargo|gem|composer|poetry|conda|apt-get)\b|\bdotnet (restore|add|tool)\b|https?://|www\.|\b[\w-]+\.(com|dev|io|org|ai|net|app)\b|\S+@\S+\.\w+|\$\{|\$[A-Za-z_]{2,}|\.mcp\.json|settings(\.local)?\.json|CLAUDE\.md|AGENTS\.md|\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit)\b|\b(JDK|toolchain|build tools?|build plugins?)\b|&#\d+;'
         foreach ($file in Get-ChildItem -LiteralPath $pluginDir -Recurse -File -Force) {
             $relative = $file.FullName.Substring($pluginDir.Length + 1)
             $ext = $file.Extension.ToLowerInvariant()
