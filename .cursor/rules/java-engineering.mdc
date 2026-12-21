@@ -1,5 +1,5 @@
 ---
-description: Implement, debug, review, refactor, and test Java projects using repository-compatible JDK, build tool, framework, concurrency, transaction, and testing practices. Use when affected files include JVM build files, Java source, JVM configuration, or Java test code.
+description: Implement, debug, review, refactor, and test Java projects using the repository's Java version, build setup, framework, concurrency, transaction, and testing practices. Use when affected files include JVM build files, Java source, JVM configuration, or Java test code.
 globs: **/*.java,**/pom.xml,**/build.gradle,**/build.gradle.kts
 alwaysApply: false
 ---
@@ -10,8 +10,8 @@ Apply Java-specific guidance while preserving the repository's chosen architectu
 
 ## Inspect First
 
-- Read project instructions and identify the JDK/toolchain version, the build setup, modules, how dependencies are declared, static analysis, formatting, and test framework.
-- Build the way the repository's own scripts do, with the versions it pins. Do not switch to another build tool version without a reason.
+- Read project instructions and identify the Java version, the build setup, modules, how dependencies are declared, static analysis, formatting, and test framework.
+- Build the way the repository's own scripts do, with the versions it sets. Do not switch to other build versions without a reason.
 - Activate Spring, Jakarta EE, Quarkus, Micronaut, Android, or other framework guidance only when the project actually uses it.
 
 ## Engineering Guidance
@@ -28,4 +28,4 @@ Apply Java-specific guidance while preserving the repository's chosen architectu
 
 Prefer repository scripts and tasks. Start with the affected module and focused test, then broaden to the required build lifecycle checks. Formatting and auto-fix tasks are mutations and require implementation authority.
 
-Do not change the JDK, dependency versions, build plugins, or framework conventions unless the task requires it.
+Do not change the Java version, dependency versions, build settings, or framework conventions unless the task requires it.
