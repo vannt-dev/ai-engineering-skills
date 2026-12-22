@@ -207,6 +207,12 @@ It counts only the runs with the collection, lists the cases where a skill opene
 
 ### Install in Claude Code
 
+The collection is also listed in the Claude plugin directory as
+[**Polyglot Workflows**](https://claude.ai/customize/plugins/id/47ee1598-77ee-414f-8142-415f39c30bd0%40anthropic-plugin-directory?via=directory):
+open that page to install the 18 skills in Claude Code, Cowork or the Claude apps, loaded as
+`polyglot-workflows:<skill>`. The directory picks up a new release after its next scan, so it can
+trail this repository by a few hours. Install one copy only, the directory one or the one below.
+
 Claude Code installs the collection as a plugin from this repository's marketplace, with no clone
 and no PowerShell. Inside Claude Code:
 
