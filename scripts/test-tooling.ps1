@@ -1142,10 +1142,31 @@ try {
         Assert-True (Test-Path -LiteralPath (Join-Path $pluginDir "README.md")) "plugin/ has README.md"
     }
 
+    # plugin-preserve-comments/ is a second plugin for the same directory, with that one skill.
+    $commentsPluginDir = Join-Path $collectionRoot "plugin-preserve-comments"
+
+    Invoke-TestCase "The preserve-comments directory plugin holds that one skill, unchanged" {
+        $skills = @(Get-ChildItem -LiteralPath (Join-Path $commentsPluginDir "skills") -Directory)
+        Assert-Equal 1 $skills.Count "plugin-preserve-comments/ has one skill"
+        $copyText = [System.IO.File]::ReadAllText((Join-Path $commentsPluginDir "skills\preserve-comments\SKILL.md"))
+        $sourceText = [System.IO.File]::ReadAllText((Join-Path $collectionRoot "skills\preserve-comments\SKILL.md"))
+        Assert-True ($copyText -ceq $sourceText) "The skill is the one in skills/, byte for byte"
+        $copy = Get-Content -Raw -LiteralPath (Join-Path $commentsPluginDir ".claude-plugin\plugin.json") | ConvertFrom-Json
+        $root = Get-Content -Raw -LiteralPath (Join-Path $collectionRoot ".claude-plugin\plugin.json") | ConvertFrom-Json
+        Assert-Equal "preserve-comments" $copy.name "The plugin is named preserve-comments"
+        Assert-Equal $root.version $copy.version "The plugin has the root version"
+        Assert-True ($copy.description -match "comments") "The description says what this plugin does: $($copy.description)"
+        Assert-True ($copy.keywords -notcontains "polyglot") "The keywords are this plugin's own"
+        Assert-True (Test-Path -LiteralPath (Join-Path $commentsPluginDir ".claude-plugin\icon.png")) "plugin-preserve-comments/ has .claude-plugin/icon.png"
+        # The directory warns about a README of fewer than 40 words.
+        $words = @([System.IO.File]::ReadAllText((Join-Path $commentsPluginDir "README.md")) -split '\s+' | Where-Object { $_ })
+        Assert-True ($words.Count -ge 40) "README.md has at least 40 words, found $($words.Count)"
+    }
+
     Invoke-TestCase "Directory plugin -Check fails on a stale copy" {
         $fixture = Join-Path $testRoot "directory-plugin"
         New-Item -ItemType Directory -Path $fixture -Force | Out-Null
-        foreach ($relativePath in @("skills", "scripts", "skillset.json", ".claude-plugin", "plugin")) {
+        foreach ($relativePath in @("skills", "scripts", "skillset.json", ".claude-plugin", "plugin", "plugin-preserve-comments")) {
             Copy-Item -LiteralPath (Join-Path $collectionRoot $relativePath) -Destination $fixture -Recurse -Force
         }
         $generator = Join-Path $fixture "scripts\build-directory-plugin.ps1"
@@ -1156,13 +1177,18 @@ try {
         Invoke-ScriptProcess $generator @() | Out-Null
         $fresh = Invoke-ScriptProcess $generator @("-Check")
         Assert-Equal 0 $fresh.ExitCode "-Check passes after a rebuild: $($fresh.Output)"
+        Add-Content -LiteralPath (Join-Path $fixture "skills\preserve-comments\SKILL.md") -Value "One more line."
+        $both = Invoke-ScriptProcess $generator @("-Check")
+        Assert-Equal 1 $both.ExitCode "-Check fails when the shared skill changed: $($both.Output)"
+        Assert-True ($both.Output -match "plugin/skills/preserve-comments") "-Check names the copy in plugin/: $($both.Output)"
+        Assert-True ($both.Output -match "plugin-preserve-comments/skills") "-Check names the copy in the second plugin: $($both.Output)"
     }
 
     Invoke-TestCase "Directory plugin holds only accepted file types and no refused text" {
         $allowed = @(".md", ".txt", ".json", ".yaml", ".yml", ".png", ".jpg", ".jpeg", ".gif", ".webp")
         $refused = '(?i)\binstall|\b(pom\.xml|npm|npx|pnpm|yarn|brew|pip|winget|choco|scoop|curl|wget|maven|mvn|gradle|nuget|cargo|gem|composer|poetry|conda|apt-get)\b|\bdotnet (restore|add|tool)\b|https?://|www\.|\b[\w-]+\.(com|dev|io|org|ai|net|app)\b|\S+@\S+\.\w+|\$\{|\$[A-Za-z_]{2,}|\.mcp\.json|settings(\.local)?\.json|CLAUDE\.md|AGENTS\.md|\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit)\b|\b(JDK|toolchain|build tools?|build plugins?)\b|&#\d+;'
-        foreach ($file in Get-ChildItem -LiteralPath $pluginDir -Recurse -File -Force) {
-            $relative = $file.FullName.Substring($pluginDir.Length + 1)
+        foreach ($file in Get-ChildItem -LiteralPath $pluginDir, $commentsPluginDir -Recurse -File -Force) {
+            $relative = $file.FullName.Substring($collectionRoot.Length + 1)
             $ext = $file.Extension.ToLowerInvariant()
             Assert-True ($allowed -contains $ext) "$relative is a type the directory accepts"
             if (@(".md", ".txt", ".json", ".yaml", ".yml") -notcontains $ext) { continue }

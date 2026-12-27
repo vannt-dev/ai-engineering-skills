@@ -377,6 +377,10 @@ or the manifest, run `.\scripts\build-directory-plugin.ps1` and commit the resul
 in CI when the copy is stale, and `scripts/test-tooling.ps1` refuses text the directory would
 refuse. `plugin/README.md` and `plugin/.claude-plugin/icon.png` are kept by hand.
 
+`plugin-preserve-comments/` is a second, smaller plugin for the same directory: the skill
+`preserve-comments` alone, under its own name, description and keywords. The same script writes it
+and the same checks cover it. Someone who wants only that skill gets one that does one thing.
+
 ## Uninstall
 
 Preview or remove a receipt-managed installation:

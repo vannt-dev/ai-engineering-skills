@@ -1,0 +1,18 @@
+{
+  "name": "preserve-comments",
+  "version": "1.9.0",
+  "description": "Keeps the comments, documentation blocks and blank lines of your code in place during edits.",
+  "author": {
+    "name": "vannt-dev",
+    "url": "https://github.com/vannt-dev"
+  },
+  "homepage": "https://github.com/vannt-dev/ai-engineering-skills",
+  "repository": "https://github.com/vannt-dev/ai-engineering-skills",
+  "license": "MIT",
+  "keywords": [
+    "comments",
+    "documentation",
+    "editing",
+    "refactoring"
+  ]
+}
