@@ -7,6 +7,13 @@ Versioning follows semver against `skillset.json`'s `version` field:
 - **minor** — new skill added, or new optional metadata/target support.
 - **major** — breaking change to `skillset.json` schema, canonical frontmatter, or install layout.
 
+## [1.10.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.9.0...v1.10.0) (2026-12-27)
+
+
+### Features
+
+* **directory:** add a plugin with the preserve-comments skill alone ([#66](https://github.com/vannt-dev/ai-engineering-skills/issues/66)) ([2de408d](https://github.com/vannt-dev/ai-engineering-skills/commit/2de408dde2732d5a5d1788dbdd1f8062c40b77f7))
+
 ## [1.9.0](https://github.com/vannt-dev/ai-engineering-skills/compare/v1.8.0...v1.9.0) (2026-12-21)
 
 

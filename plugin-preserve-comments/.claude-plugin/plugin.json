@@ -1,6 +1,6 @@
 {
   "name": "preserve-comments",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Keeps the comments, documentation blocks and blank lines of your code in place during edits.",
   "author": {
     "name": "vannt-dev",
